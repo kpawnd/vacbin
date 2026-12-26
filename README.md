@@ -11,6 +11,7 @@ Vacbin doesn't host cheats, help anyone use them, or say they're safe from bans.
 | Loader / cheat | Build analysed | Verdict | Report |
 |---|---|---|---|
 | ExLoader → SharkHack | ExLoader 4.0.69+3386, SharkHack rev 1790244024 (Dec 2026) | Loader: **riskware**. Module: **no malware found** | [exloader/sharkhack](exloader/sharkhack/README.md) |
+| ExLoader → all 141 catalog mods | ExLoader 4.0.69+3386 catalog, 321 packages fetched 26 Dec 2026 | No RAT, stealer or dropper found. **Riskware:** Celestial 1.12.2, Extender, Night DLC/Nightix, MayrrX64, HPP v4. **Undetermined:** XONE (×2), NAIM, Celestial 1.16.5 | [exloader](exloader/README.md) |
 
 ## Verdicts
 
@@ -30,7 +31,7 @@ A verdict covers the exact file hashes listed in its report. Loaders usually dow
 - **Evidence in every claim.** Reports give SHA-256 hashes, the offsets or addresses behind each finding, and the code or tool output that supports it. They separate what the code *can* do from what was actually seen, and spell out what couldn't be checked.
 - **Defanged indicators.** Domains and URLs from samples are written as `example[.]com` and `hxxps://`. Embedded secrets are left out.
 
-Each folder is named after the loader or distributor, then the cheat: `<loader>/<cheat>/README.md`.
+Each folder is named after the loader or distributor, then the cheat: `<loader>/<cheat>/README.md`. A `<loader>/README.md` covers a loader's whole catalog.
 
 ## Using a report
 

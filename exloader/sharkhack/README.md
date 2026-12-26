@@ -1,5 +1,7 @@
 [← Vacbin](../../README.md)
 
+*See also: [every mod in the ExLoader catalog](../README.md).*
+
 # ExLoader and SharkHack: is it malware?
 
 Short answer: **no, not in the build I looked at, but I wouldn't put it on a computer I care about.**
