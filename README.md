@@ -37,3 +37,7 @@ Each folder is named after the loader or distributor, then the cheat: `<loader>/
 If a report says a loader adds antivirus exclusions, installs offers or sends identifiers, its last section lists what to check and clean up if you already ran it.
 
 Disagree with a verdict, or have a newer build? Open an issue with the file's SHA-256 and where it came from. Please don't attach samples to issues.
+
+## License
+
+The reports in this repository are licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](LICENSE). You can share and adapt them for any purpose as long as you credit Vacbin and link to the license. Names of the cheats, loaders and companies discussed belong to their owners.
