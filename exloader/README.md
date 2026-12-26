@@ -22,6 +22,8 @@ ExLoader is a Windows game-cheat loader from `com.swiftsoft`. I wanted to know w
 
 One more is worth knowing about: **BaffClient** (Rust) shipped with an IP-and-username logger, and in the build ExLoader serves, someone has patched that logger out with 8 KB of NOPs. Four files I couldn't see into: both **XONE** launchers (CS2) and **NAIM** are packed with commercial protectors, and Celestial's 1.16.5 build runs on a 65 MB protected native library. I'm calling those *undetermined*, not clean.
 
+A second pass covered what the first left out. I followed the Roblox loaders to the 206 scripts they fetch, decoded the strings of five obfuscated Minecraft clients, and checked all 12 Android packages. The readable scripts, the decoded clients and the APKs turned up nothing malicious. Most of the Roblox payloads are obfuscated, including every one for the pet and item games, and those stay undetermined ([details](#9-second-pass-remote-scripts-obfuscated-clients-android-packages)).
+
 My verdicts cover loader build 4.0.69+3386 and the packages its catalog served on 26 December 2026. Everything below is static analysis. Domains are defanged. I left out embedded secrets (a Google Analytics API secret and Discord webhook tokens) and the personal name on one code-signing certificate.
 
 ---
@@ -41,6 +43,7 @@ My verdicts cover loader build 4.0.69+3386 and the packages its catalog served o
 5. The rest of the catalog
    - [How the catalog was fetched and triaged](#how-the-catalog-was-fetched-and-triaged)
    - [Findings across the catalog](#findings-across-the-catalog)
+   - [Second pass: remote scripts, obfuscated clients, Android packages](#9-second-pass-remote-scripts-obfuscated-clients-android-packages)
    - [Things that looked bad but weren't](#things-that-looked-bad-but-werent)
    - [Checks against official releases](#checks-against-official-releases)
 6. [Antivirus, sandbox and hash results](#antivirus-sandbox-and-hash-results)
@@ -74,9 +77,9 @@ The catalog lists 141 mods, 348 package files across all their versions:
 |---|---:|---|
 | Mods in the catalog | 141 | CS2, CS:GO legacy, CS:S, CS 1.6, Rust legacy, TF2, L4D2, Dota 2, GTA V, Garry's Mod, Among Us, Phasmophobia, Lethal Company, Roblox, Minecraft and others |
 | Package files listed | 348 | One per mod version |
-| Found on the content host | 333 | DoomsDay's 12 versions and Enigma V3's Dota 2 build return 404; two requests timed out |
-| Android APKs (skipped) | 12 | Pirated Geometry Dash, Null's Brawl/Clash, Standoff 2 mods, Toca Boca. Not Windows threats, not analysed |
-| **Windows packages downloaded and decrypted** | **321** | Unique files (two catalog entries share one), 1.2 GB, fetched 26 December 2026 |
+| Found on the content host | 335 | DoomsDay's 12 versions and Enigma V3's Dota 2 build return 404. Two requests that timed out the first time succeeded on retry |
+| Android APKs | 12 | Geometry Dash repacks, Null's Brawl/Clash, Standoff 2 fan games, Toca Boca. 8.9 GB, checked in the [second pass](#android-packages) |
+| **Windows packages downloaded and decrypted** | **322** | Unique files (two catalog entries share one), 1.2 GB, fetched 26 December 2026 |
 | Extra components (archives, drivers, runtimes) | 106 | 612 MB from ExLoader's host, plus 65 files mirrored from other projects |
 
 The 321 packages unpacked to 96 Windows executables or DLLs, 150 JAR/ZIP archives, 70 text files (mostly Roblox loaders and launch paths), 4 Windows shortcuts and 1 JSON data file. Inside those were 211 PE files and several thousand Java classes.
@@ -563,12 +566,60 @@ Both XONE launchers carry an Authenticode signature from a GlobalSign code-signi
 
 Some mods are clean in the package but fetch code from somewhere else when they run. Static analysis of the package can't vouch for that code.
 
-- **Roblox "script" mods (24 mods, 64 files).** Every one is a one-line `loadstring(game:HttpGet("…"))()`. The URLs point to 46 × `raw.githubusercontent[.]com`, 5 × `pastebin[.]com` and a scattering of `api.luarmor[.]net`, `gitlab[.]com`, `zaphub[.]xyz`, `scripts.sorinservice[.]online`, `api.junkie-development[.]de`, `files.vapevoidware[.]xyz`, `paste[.]ee`, a `gist` and a `bit[.]ly` link. Whoever controls those repositories controls what runs the next time you click the mod, inside an executor with file-system access.
+- **Roblox "script" mods (24 mods, 64 files).** Every one is a one-line `loadstring(game:HttpGet("…"))()`. The URLs point to 46 × `raw.githubusercontent[.]com`, 5 × `pastebin[.]com` and a scattering of `api.luarmor[.]net`, `gitlab[.]com`, `zaphub[.]xyz`, `scripts.sorinservice[.]online`, `api.junkie-development[.]de`, `files.vapevoidware[.]xyz`, `paste[.]ee`, a `gist` and a `bit[.]ly` link. Whoever controls those repositories controls what runs the next time you click the mod, inside an executor with file-system access. I followed those links in the [second pass](#roblox-scripts).
 - **Xeno** (`Xeno.dll` `6a697588…ba4a`) downloads its Roblox offsets from `xeno-now.pages[.]dev/ep.zst.enc`, with `pastebin[.]com/raw/…` as a fallback, and runs a local web server on `localhost`. The `CurrentVersion\Run` string in `XenoUI.dll` belongs to an optional "start automatically" setting. **Solara** is a Rust executor with no hard-coded remote hosts.
 - **Lua HTTP APIs.** Fatality, RazeHack, RaweTrip (libcurl), WarframeHelper (Pluto) and Heaven-hook give their Lua scripts an HTTP or DNS API. I decompiled the WinINet/WinHTTP callers in Fatality (`FUN_10657000`) and RazeHack (`FUN_1021bbd0`). Both build requests from a script-supplied object and return the response to a Lua callback. Heaven-hook also exposes `get_hwid`, `get_mac_address`, `get_disk_serial`, `get_username` and `get_computername` to scripts. The cheats themselves don't send anything, but any Lua script you load can.
 - **YeahNOT** ships two versions. The "OriginalLauncher" (.NET, `0c4b8348…e9b0`) downloads `hxxp://yeahnot[.]ru/files/fstub.dll` when it runs.
 - **Minecraft launcher profiles.** Aristois, Impact and one Inertia version are only JSON profiles. The client JAR comes at launch from `maven.aristois[.]net`, Impact's GitHub releases or `inertiaclient[.]com`, alongside Mojang, Fabric and Maven Central libraries.
 - **Oxware** (CS 1.6, [open source](https://github.com/oxiKKK/oxware)) looks up your public IP from `api.ipify[.]org`, `ipinfo[.]io` and `myexternalip[.]com`. It makes GET requests only; I found no upload.
+
+### 9. Second pass: remote scripts, obfuscated clients, Android packages
+
+After the first version of this report I went back for the parts I'd listed as not done.
+
+#### Roblox scripts
+
+Of the 24 Roblox mods' loaders, 23 point at live script URLs; Toilet Tower Defense's package (retried successfully) points at a GitHub script that now returns 404. I followed every URL the loaders fetch, then every URL those scripts fetch in turn, four levels deep: **206 URLs**, downloaded as text on 26 December 2026 with the user agent `Roblox/WinInet` and never run.
+
+| Result | Scripts |
+|---|---:|
+| Dead (404 or host gone) | 60 |
+| Readable source | 83 |
+| Luarmor (real script served per user key) | 17 |
+| MoonSec | 13 |
+| WeAreDevs obfuscator | 8 |
+| Luraph | 6 |
+| IronBrew, Nexus, Zero Security and custom VMs | 18 |
+| An HTML page instead of a script | 1 |
+
+- **The readable scripts are clean.** No Discord webhooks, no IP lookups, no `.ROBLOSECURITY` access, and no mailbox, gifting or trading calls that could move your items to someone else. Only two send anything: the Grand Piece Online script posts fruit-spawn alerts to a webhook **you** type in, and CMD-X's usage ping is commented out. The key-system hubs (Panda Development, wings[.]ac) read an executor HWID for their licence keys.
+- **The obfuscated ones are undetermined.** Luarmor loaders fetch the real script from Luarmor's server for each user key, so there's nothing to read. For the WeAreDevs obfuscator I wrote a static decoder for its string table. It recovers the global API names each script touches (none of them uses `request`, `http_request` or `HttpPost`), but the literals are encrypted a second time inside its VM, so URLs stay hidden.
+- **The pet and item games are the ones to worry about, and all of them are obfuscated:** Pet Simulator 99, Adopt Me, Grow a Garden, Steal a Brainrot, Murder Mystery and Plants vs Brainrots. Scripts that quietly mail or trade your pets to someone else are a common scam in exactly these games. I can't rule that out for these scripts.
+
+#### Obfuscated Minecraft clients
+
+| Client | What I found |
+|---|---|
+| **Fluger** (1.16.5) | A cracked build: its launcher's title reads "FlugerClient [CRACK] by itskekoff". Strings are plain. The only network call is a GET to `hxxp://80.242.58[.]5/list` for event timers on the FunTime and ReallyWorld servers. It also ships a packed 13 MB `natives/native-image.dll` (`aed1ca09b38ae85622938a9faec0f0d02d03e20eaff911e3b5b67d322eff6457`, only export `JNI_OnLoad`). Nothing in the client loads it by name; it's probably the original client's protection, left behind by the crack. That DLL is undetermined. |
+| **VenusWare** (1.16.5) | Strings are plain. Has a "self-destruct" module: it turns off every module, stops Discord presence, sets the hidden attribute on its own `venusfr` and `baritone` folders under `%APPDATA%\.tlauncher\legacy\Minecraft\game`, rewrites the account name after `Setting user:` in the game's `.log` and `.log.gz` files, and tells you a chat code that brings it back. A panic button runs `taskkill /F /IM java.exe`, which kills every Java program, not just Minecraft. This hides the cheat from a screenshare check but stays inside its own folders and the game logs. |
+| **NightX** (1.8.9) | A LiquidBounce-family client with plain strings. It reads session tokens only in its account switcher, and downloads pictures, configs and donor lists from `nattogreatapi.pages[.]dev`. It turns off TLS certificate checks for those downloads. |
+| **Inertia** (1.12.2, 1.16.5) | A commercial client. Each string is XOR-encrypted with its own key, which I decoded. Every endpoint is `inertiaclient[.]com`, TheAltening, MCLeaks, Mojang or crafatar. A login hook posts to `auth.mcleaks[.]net/v1/joinserver`, but only while an MCLeaks alt is active, and it sends that MCLeaks session, not your token. Your CPU ID, PC name, Windows user and OS name are hashed into a local key that encrypts the saved alt list (`Alts.json`); they're not sent. It downloads ViaVersion jars and note-block songs from its own site. |
+| **CatLean** (1.21.x) | Strings are DES-encrypted in the Zelix KlassMaster style, decrypted at class load time, so I couldn't read them without running code. It never calls the session's access-token method. It POSTs JSON containing your Minecraft user name to an endpoint I couldn't read, probably to show other CatLean users. The bundled `MediaPlayerInfo.dll` is an open-source media-controls library. Partly undetermined. |
+
+#### Android packages
+
+I downloaded and decrypted all 12 APKs (one only after a retry). They use the same encryption as the Windows packages. I parsed each manifest, the dex string tables and the native libraries' strings, and read the signing certificate, all with my own standard-library code. I didn't decompile them.
+
+| Mod | Package | Signed by | Notes |
+|---|---|---|---|
+| Geometry Dash (full, Lite, World, SubZero, Meltdown) | `com.robtopx.*` | Generic "A1 / Lazyland" key, not RobTop's | Repacks. The full version has no ad SDKs; the free ones keep theirs. |
+| Null's Brawl Stars | `daniillnull.nulls.brawlstars` | Its developer (`daniillnull`) | Private-server client. |
+| Null's Clash of Clans | `nullsclash.night.rel` | Its developer (`daniillnull`) | Private-server client, same developer. |
+| StandBox | `com.MobileSimulated.caseforst` | `appda[.]ru` (an APK site) | Fan-made Standoff 2 case simulator with Yandex ads. |
+| StandChillow, StandKnife, Standleo | `com.Chillow.*`, `com.neshurick.*`, `com.th3project.*` | Their developers | Fan-made Unity games. The microphone permission is for voice chat (Vivox in Standleo). |
+| Toca Boca | `com.tocaboca.tocalifeworld` | — | Repack; its build notes point at the modder's phone (`/storage/emulated/0/#Cheats/Toca World.apk`). |
+
+None of them declares an accessibility service, a device-admin receiver, SMS permissions or permission to install other apps, and none has a hard-coded webhook or Telegram bot. The permissions fit the apps. The "Standoff 2" entries are fan games, not modified Standoff 2. The repacks can't be compared with official builds, and the Unity and native game code wasn't reviewed.
 
 ---
 
@@ -639,9 +690,9 @@ I searched for the hashes; nothing was uploaded.
 - **Static only.** "Programmed to" is not "observed". I traced what the code is written to do. I didn't observe what a real session sends, what the server returns, whether a Defender exclusion takes effect, whether a licence server answers, or what packed code does once unpacked.
 - **One snapshot.** Loader 4.0.69+3386 and the packages its catalog served on 26 December 2026. The server can change any package at any time without the loader changing, and the loader will run whatever it gets, as admin.
 - **Indirect calls.** Dart dispatch and C++ virtual calls aren't all resolved. In SharkHack I classified indirect calls by the decoded names around them and reviewed every function that decrypts a string.
-- **Packed and protected code** ([#7](#7-what-i-couldnt-see-into)) is undetermined, not clean. The same goes for heavily obfuscated Minecraft clients (Fluger, NightX, CatLean, VenusWare, Inertia) beyond what string and bytecode scanning reaches. I fully decrypted Nightix's strings; I didn't do the same for the others.
-- **Remote code** ([#8](#8-code-that-arrives-later)) was out of reach by design: Roblox scripts, Lua scripts, Minecraft libraries fetched at launch.
-- **Not analysed:** the 12 Android APKs, DoomsDay's main JAR (404 for all 12 versions), Enigma V3's Dota 2 build (404), the Toilet Tower Defense loader (request timed out), and the njRAT-tagged 2021 `ExLoader.exe` mentioned in the sandbox results.
+- **Packed and protected code** ([#7](#7-what-i-couldnt-see-into)) is undetermined, not clean. So are CatLean's DES-encrypted strings and Fluger's packed `native-image.dll` ([#9](#obfuscated-minecraft-clients)).
+- **Remote code** ([#8](#8-code-that-arrives-later)) is a moving target. I read the Roblox scripts as they were on 26 December 2026; 62 of them are obfuscated and undetermined, and any of them can change tomorrow. Lua scripts for the CS cheats and libraries Minecraft fetches at launch weren't followed.
+- **Not analysed:** DoomsDay's main JAR (404 for all 12 versions), Enigma V3's Dota 2 build (404), and the njRAT-tagged 2021 `ExLoader.exe` mentioned in the sandbox results. The APKs were checked from their manifests, strings and signers, not decompiled.
 - Hash lookups only cover what upstream publishes. A non-match means "couldn't verify", not "modified".
 
 ## If you already ran it
@@ -678,7 +729,7 @@ I searched for the hashes; nothing was uploaded.
 | 188 | SimpleHack | Battlefield 4 | EXE | 1/1 + 1 comp. | No malware found |
 | 215 | Spankerfield | Battlefield 4 | DLL | 1/1 + 1 comp. | No malware found |
 | 190 | Orion | Borderlands 3 | DLL | 1/1 + 1 comp. | No malware found |
-| 232 | Null's Brawl Stars | Brawl Stars | Android APK | 0/1 | Not analysed (Android APK) |
+| 232 | Null's Brawl Stars | Brawl Stars | Android APK | 1/1 | No malware indicators; private-server client ([#9](#android-packages)) |
 | 116 | AimWarik | CS 1.6 | DLL | 1/1 + 1 comp. | No malware found |
 | 117 | Dopamine | CS 1.6 | DLL | 2/2 + 1 comp. | No malware found |
 | 90 | EVOL | CS 1.6 | DLL | 2/2 + 2 comp. | No malware found |
@@ -721,7 +772,7 @@ I searched for the hashes; nothing was uploaded.
 | 39 | RaweTrip | CS:GO (legacy) | DLL | 1/1 + 1 comp. | No malware found: Lua `http` API for scripts |
 | 100 | RyzeXTR | CS:GO (legacy) | DLL | 1/1 | No malware found |
 | 68 | YeahNOT | CS:GO (legacy) | DLL | 2/2 | No malware found: original launcher fetches a DLL from the vendor ([#8](#8-code-that-arrives-later)) |
-| 239 | Null's Clash Of Clans | Clash of Clans | Android APK | 0/1 | Not analysed (Android APK) |
+| 239 | Null's Clash Of Clans | Clash of Clans | Android APK | 1/1 | No malware indicators; private-server client ([#9](#android-packages)) |
 | 135 | Cranium BO1 | CoD: Black Ops | DLL | 1/1 + 1 comp. | No malware found |
 | 179 | D2JSR | Dota 2 | shortcut + component | 1/1 + 2 comp. | No malware found |
 | 170 | Ext. D2Patcher | Dota 2 | EXE | 1/1 + 1 comp. | No malware found |
@@ -731,11 +782,11 @@ I searched for the hashes; nothing was uploaded.
 | 250 | Chieftain.cc FREE | Garry's Mod | EXE | 1/1 + 1 comp. | No malware found |
 | 313 | EoHack | Garry's Mod | DLL | 1/1 + 1 comp. | No malware found |
 | 322 | MayrrX64 | Garry's Mod | DLL | 1/1 + 1 comp. | **Riskware**: reads Steam refresh tokens; hidden cleaner ([#4](#4-mayrrx64-handles-steam-login-tokens)) |
-| 227 | Geometry Dash | Geometry Dash | Android APK | 0/1 | Not analysed (Android APK) |
-| 228 | Geometry Dash Lite | Geometry Dash | Android APK | 0/1 | Not analysed (Android APK) |
-| 231 | Geometry Dash Meltdown | Geometry Dash | Android APK | 0/1 | Not analysed (Android APK) |
-| 230 | Geometry Dash SubZero | Geometry Dash | Android APK | 0/1 | Not analysed (Android APK) |
-| 229 | Geometry Dash World | Geometry Dash | Android APK | 0/1 | Not analysed (Android APK) |
+| 227 | Geometry Dash | Geometry Dash | Android APK | 1/1 | No malware indicators; repack re-signed by a third party ([#9](#android-packages)) |
+| 228 | Geometry Dash Lite | Geometry Dash | Android APK | 1/1 | No malware indicators; repack re-signed by a third party ([#9](#android-packages)) |
+| 231 | Geometry Dash Meltdown | Geometry Dash | Android APK | 1/1 | No malware indicators; repack re-signed by a third party ([#9](#android-packages)) |
+| 230 | Geometry Dash SubZero | Geometry Dash | Android APK | 1/1 | No malware indicators; repack re-signed by a third party ([#9](#android-packages)) |
+| 229 | Geometry Dash World | Geometry Dash | Android APK | 1/1 | No malware indicators; repack re-signed by a third party ([#9](#android-packages)) |
 | 137 | Lak3DM | HL2: DM | DLL | 1/1 + 1 comp. | No malware found |
 | 290 | Heaven-hook | L4D2 | DLL | 1/1 + 1 comp. | No malware found: Lua API exposes HWID/MAC/disk serial to scripts |
 | 180 | L4D2Bot | L4D2 | DLL | 1/1 + 1 comp. | No malware found |
@@ -749,65 +800,65 @@ I searched for the hashes; nothing was uploaded.
 | 57 | Aristois | Minecraft | Minecraft client | 40/40 + 8 comp. | Launcher profile only; client fetched from vendor Maven |
 | 58 | BleachHack | Minecraft | Minecraft client | 13/13 + 7 comp. | No malware found: 13/13 byte-identical to official releases |
 | 62 | Catalyst | Minecraft | Minecraft client | 1/1 + 6 comp. | No malware found |
-| 243 | CatLean | Minecraft | Minecraft client | 4/4 + 11 comp. | No malware found |
+| 243 | CatLean | Minecraft | Minecraft client | 4/4 + 11 comp. | No malware found in readable code; encrypted strings undetermined ([#9](#obfuscated-minecraft-clients)) |
 | 111 | Celestial | Minecraft | launch path + component | 2/2 + 8 comp. | **Riskware**: 1.12.2 build reports PC name, Windows user and IP to Discord ([#1](#1-celestial-1122-reports-you-to-discord)) |
 | 212 | DoomsDay | Minecraft | JAR | 0/12 + 9 comp. | Not analysed: main JAR returned 404 for all 12 versions; libraries clean |
 | 63 | FDPClient | Minecraft | Minecraft client | 1/1 + 6 comp. | No malware found: identical to official release |
-| 173 | Fluger | Minecraft | launch path + component | 1/1 + 8 comp. | No malware found |
+| 173 | Fluger | Minecraft | launch path + component | 1/1 + 8 comp. | No malware found; cracked build with an unused packed DLL ([#9](#obfuscated-minecraft-clients)) |
 | 221 | Impact | Minecraft | Minecraft client | 8/8 + 6 comp. | Launcher profile only; client fetched from vendor GitHub |
-| 67 | Inertia | Minecraft | Minecraft client | 5/5 + 6 comp. | No malware found; 1.13.2 profile fetches client from vendor |
+| 67 | Inertia | Minecraft | Minecraft client | 5/5 + 6 comp. | No malware found; strings decoded, only vendor, alt-service and Mojang endpoints ([#9](#obfuscated-minecraft-clients)) |
 | 76 | Lambda | Minecraft | Minecraft client | 3/3 + 13 comp. | No malware found |
 | 61 | LiquidBounce | Minecraft | Minecraft client | 15/15 + 32 comp. | No malware found |
 | 59 | Meteor | Minecraft | Minecraft client | 20/20 + 61 comp. | No malware found |
 | 289 | Night DLC/Nightix | Minecraft | launch path + component | 3/4 + 16 comp. | **Riskware**: hidden PowerShell cleaner empties the Recycle Bin ([#3](#3-night-dlc--nightix-self-destruct-empties-your-recycle-bin)) |
-| 296 | NightX-Client | Minecraft | Minecraft client | 1/1 + 6 comp. | No malware found |
+| 296 | NightX-Client | Minecraft | Minecraft client | 1/1 + 6 comp. | No malware found ([#9](#obfuscated-minecraft-clients)) |
 | 73 | Paragon | Minecraft | Minecraft client | 1/1 + 6 comp. | No malware found |
 | 295 | Raven B++ | Minecraft | Minecraft client | 1/1 + 7 comp. | No malware found |
 | 156 | ThunderHack | Minecraft | Minecraft client | 1/1 + 6 comp. | No malware found: identical to official release |
 | 70 | TrollHack | Minecraft | Minecraft client | 1/1 + 6 comp. | No malware found |
-| 288 | VenusWare | Minecraft | Minecraft client | 1/1 + 8 comp. | No malware found |
+| 288 | VenusWare | Minecraft | Minecraft client | 1/1 + 8 comp. | No malware found; self-destruct hides its own folders and scrubs the game logs ([#9](#obfuscated-minecraft-clients)) |
 | 64 | Wurst | Minecraft | Minecraft client | 28/28 + 9 comp. | No malware found |
 | 321 | XIPEX | Palworld | DLL | 1/1 + 1 comp. | No malware found |
 | 240 | Asthmaphobia | Phasmophobia | DLL | 1/1 + 2 comp. | No malware found |
 | 181 | PhasmoMenu | Phasmophobia | EXE | 1/1 + 1 comp. | No malware found |
 | 312 | PhasmophoExt | Phasmophobia | DLL | 1/1 + 1 comp. | No malware found |
-| 273 | 99 Nights in the Forest | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 199 | A Universal Time | Roblox | Lua loader | 4/4 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 200 | Adopt Me | Roblox | Lua loader | 1/1 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 201 | Anime Defenders | Roblox | Lua loader | 4/4 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 202 | Arsenal | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 203 | Blade Ball | Roblox | Lua loader | 4/4 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 193 | Blox Fruits | Roblox | Lua loader | 4/4 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 194 | Brookhaven RP | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 195 | Doors | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 272 | Fish It | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 208 | Five Nights TD | Roblox | Lua loader | 1/1 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 205 | Grand Piece Online | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 276 | Grow a Garden | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 209 | JailBreak | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 196 | Meme Sea | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 197 | Murder Mystery | Roblox | Lua loader | 5/5 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 206 | Pet Simulator 99 | Roblox | Lua loader | 4/4 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 277 | Plants Vs Brainrots | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 198 | Rivals | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 210 | Slap Battles | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
+| 273 | 99 Nights in the Forest | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 199 | A Universal Time | Roblox | Lua loader | 4/4 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 200 | Adopt Me | Roblox | Lua loader | 1/1 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 201 | Anime Defenders | Roblox | Lua loader | 4/4 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 202 | Arsenal | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 203 | Blade Ball | Roblox | Lua loader | 4/4 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 193 | Blox Fruits | Roblox | Lua loader | 4/4 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 194 | Brookhaven RP | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 195 | Doors | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 272 | Fish It | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 208 | Five Nights TD | Roblox | Lua loader | 1/1 + 1 comp. | Remote loader; fetched scripts readable, nothing found ([#9](#roblox-scripts)) |
+| 205 | Grand Piece Online | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader; fetched scripts readable, nothing found ([#9](#roblox-scripts)) |
+| 276 | Grow a Garden | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 209 | JailBreak | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 196 | Meme Sea | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 197 | Murder Mystery | Roblox | Lua loader | 5/5 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 206 | Pet Simulator 99 | Roblox | Lua loader | 4/4 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 277 | Plants Vs Brainrots | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 198 | Rivals | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 210 | Slap Battles | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
 | 287 | Solara LuaExecutor | Roblox | EXE | 1/1 + 2 comp. | No malware found: executor; runs remote scripts ([#8](#8-code-that-arrives-later)) |
-| 274 | Steal a Brainrot | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 275 | The Forge | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 207 | The Strongest Battlegrounds | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader: runs a third-party script ([#8](#8-code-that-arrives-later)) |
-| 211 | Toilet Tower Defense | Roblox | Lua loader | 0/1 + 1 comp. | Not analysed: package request timed out |
+| 274 | Steal a Brainrot | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 275 | The Forge | Roblox | Lua loader | 2/2 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 207 | The Strongest Battlegrounds | Roblox | Lua loader | 3/3 + 1 comp. | Remote loader; some fetched scripts obfuscated, undetermined ([#9](#roblox-scripts)) |
+| 211 | Toilet Tower Defense | Roblox | Lua loader | 1/1 + 1 comp. | Remote loader; the script it fetches returns 404 ([#9](#roblox-scripts)) |
 | 286 | Xeno LuaExecutor | Roblox | launch path + component | 1/1 + 3 comp. | No malware found: executor; runs remote scripts ([#8](#8-code-that-arrives-later)) |
 | 172 | BaffClient | Rust (legacy) | DLL | 1/1 + 1 comp. | No malware found: original IP logger patched out ([#6](#6-baffclient-had-a-logger-someone-patched-it-out)) |
 | 160 | CatHack | Rust (legacy) | DLL | 1/1 + 1 comp. | No malware found |
 | 161 | LastDesirePro | Rust (legacy) | DLL | 1/1 | No malware found |
 | 218 | Sikira | Rust (legacy) | DLL | 1/1 + 1 comp. | No malware found |
 | 132 | Superiority | Rust (legacy) | DLL | 1/1 + 1 comp. | No malware found |
-| 223 | StandBox | Standoff 2 | Android APK | 0/1 | Not analysed (Android APK) |
-| 234 | StandChillow | Standoff 2 | Android APK | 0/1 | Not analysed (Android APK) |
-| 235 | StandKnife | Standoff 2 | Android APK | 0/1 | Not analysed (Android APK) |
-| 222 | Standleo | Standoff 2 | Android APK | 0/1 | Not analysed (Android APK) |
+| 223 | StandBox | Standoff 2 | Android APK | 1/1 | No malware indicators; fan-made game ([#9](#android-packages)) |
+| 234 | StandChillow | Standoff 2 | Android APK | 1/1 | No malware indicators; fan-made game ([#9](#android-packages)) |
+| 235 | StandKnife | Standoff 2 | Android APK | 1/1 | No malware indicators; fan-made game ([#9](#android-packages)) |
+| 222 | Standleo | Standoff 2 | Android APK | 1/1 | No malware indicators; fan-made game ([#9](#android-packages)) |
 | 306 | Neractive | Steam app 3199170 | DLL | 1/1 + 1 comp. | No malware found |
 | 192 | Amalgam/Fusion | TF2 | DLL | 4/4 + 1 comp. | No malware found |
 | 324 | Unibox | TF2 | DLL | 2/2 + 1 comp. | No malware found |
-| 233 | Toca Boca | Toca Boca | Android APK | 0/1 | Not analysed (Android APK) |
+| 233 | Toca Boca | Toca Boca | Android APK | 1/1 | No malware indicators; repack ([#9](#android-packages)) |
 | 310 | WarframeHelper | Warframe | DLL | 1/1 + 1 comp. | No malware found: script HTTP/DNS API |
